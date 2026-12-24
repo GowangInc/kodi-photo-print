@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon id="script.camera.print" name="Photo Print" version="0.2.1" provider-name="GowangInc">
+  <requires><import addon="xbmc.python" version="3.0.0"/></requires>
+  <extension point="xbmc.python.script" library="default.py"><provides>executable</provides></extension>
+  <extension point="xbmc.service" library="service.py" start="startup"/>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Preview and print camera photos</summary>
+    <description lang="en_GB">Print full photos, bookmarks, Funreels, split photos or grids from a camera or SD card. Preview the sheet before printing one copy.</description>
+    <platform>linux</platform>
+    <license>All rights reserved</license>
+    <source>https://github.com/GowangInc/kodi-photo-print</source>
+  </extension>
+</addon>

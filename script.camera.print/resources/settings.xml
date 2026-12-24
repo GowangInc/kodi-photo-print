@@ -1,0 +1,8 @@
+<settings>
+  <category label="Printer">
+    <setting id="queue" type="text" label="Local CUPS queue" default=""/>
+    <setting id="ipps" type="text" label="SELPHY IPPS address" default=""/>
+    <setting id="uuid" type="text" label="SELPHY printer UUID" default=""/>
+    <setting id="generic" type="bool" label="Use 4 × 6 inches instead of SELPHY 100 × 148 mm" default="false"/>
+  </category>
+</settings>

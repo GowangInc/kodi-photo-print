@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.zip
+.env
+.deploy-backups/
+.stage-*/
+validated-postcard.jpg
+demo-print.jpg
+submission.pending
+picker.lock
