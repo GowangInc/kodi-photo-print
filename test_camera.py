@@ -22,16 +22,23 @@ class Window:
     def __init__(self, xml, root, skin, res):
         tree = ET.parse(Path(root, 'resources/skins', skin, res, xml))
         self.buttons = [int(b.get('id')) for b in tree.findall('.//control[@type="grouplist"]/control')]
-        self.controls = {int(c.get('id')): Mock(visible=True) for c in tree.findall('.//control[@id]')}
+        self.controls = {int(c.get('id')): Mock(visible=True) for c in tree.findall('.//control[@id]')
+                         if c.get('type') != 'grouplist'}
         for control in self.controls.values():
             control.setVisible.side_effect = lambda value, c=control: setattr(c, 'visible', value)
+        preview = tree.find('.//control[@id="11"]')
+        self.controls[11].getPosition.return_value = (int(preview.findtext('left')), int(preview.findtext('top')))
+        self.controls[11].getWidth.return_value = int(preview.findtext('width'))
+        self.controls[11].getHeight.return_value = int(preview.findtext('height'))
         self.closed = False
 
     def getControl(self, key):
         return self.controls[key]
 
     def setFocusId(self, key):
+        assert self.controls[key].visible
         self.focus = key
+        self.onFocus(key)
 
     def close(self):
         self.closed = True
@@ -206,7 +213,19 @@ class Camera(unittest.TestCase):
                     self.assertGreater(min(page.getpixel((600, 144))), 230)
                 if rows > 1 and choice != 2:
                     self.assertGreater(min(page.getpixel((144, 1776//rows))), 230)
-            w.keys('D', 'OK', 'R')
+            frame = w.controls[13]
+            self.assertTrue(frame.visible)
+            start = frame.setPosition.call_args.args
+            self.assertEqual(start, (402, 145))
+            self.assertEqual(frame.setWidth.call_args.args, (round(800 * 1200 / 1776 / cols),))
+            self.assertEqual(frame.setHeight.call_args.args, (round(800 / rows),))
+            page_before = w.page
+            w.keys('D', 'OK', *('R' * cols), *('D' * rows))
+            self.assertEqual(frame.setPosition.call_args.args,
+                             (round(672 + (0.5 - 1/cols) * 800 * 1200 / 1776),
+                              round(145 + (rows - 1) * 800 / rows)))
+            self.assertEqual(w.page, page_before)
+            w.keys('OK', 'R')
             with Image.open(w.page) as page:
                 for y in range(rows):
                     for x in range(cols):
@@ -219,12 +238,13 @@ class Camera(unittest.TestCase):
 
         for choice, (cols, rows) in enumerate([(2, 1), (2, 3), (1, 2), (2, 2), (2, 4)], 1):
             with self.subTest(layout=choice):
-                self.launch([0, choice, cols * rows - 1], drive)
+                self.launch([0, choice], drive)
                 self.assertEqual(len(self.jobs), choice)
 
     def test_slot_edits_and_layout_changes(self):
         def drive(w):
-            w.keys('D', 'OK', 'D', 'OK')
+            self.assertFalse(w.controls[13].visible)
+            w.keys('D', 'OK', 'D', 'OK', 'R', 'OK')
             left, right = (20, 20, 580, 1756), (620, 20, 1180, 1756)
             with Image.open(w.page) as page:
                 first, second = page.crop(left).tobytes(), page.crop(right).tobytes()
@@ -232,28 +252,52 @@ class Camera(unittest.TestCase):
             with Image.open(w.page) as page:
                 self.assertEqual(page.crop(left).tobytes(), first)
                 self.assertNotEqual(page.crop(right).tobytes(), second)
-            w.keys('U', 'U', 'OK', 'D', 'OK', 'R')  # grid, change last slot
+            w.keys('U', 'U', 'OK', 'D', 'OK', 'D', 'OK', 'R')  # grid, change last slot
             before = w.page.read_bytes()
-            w.keys('U', 'OK', 'D', 'OK')  # cancel both selectors
+            w.keys('U', 'OK', 'D', 'OK', 'L', 'U', 'Back')  # cancel both selectors
+            self.assertEqual(w.controls[13].setPosition.call_args.args, (672, 545))
             self.assertEqual(w.page.read_bytes(), before)
             w.keys('U', 'OK')  # full photo keeps selected portrait
+            self.assertFalse(w.controls[13].visible)
             with Image.open(w.page) as page:
                 self.assertEqual(page.size, (1200, 1776))
                 self.assertGreater(page.getpixel((100, 100))[0], 240)
             w.keys('Back')
-        self.launch([1, 1, 1, 4, 3, -1, -1, 0], drive)
+        self.launch([1, 1, 4, -1, 0], drive)
         self.assertFalse(self.jobs)
 
     def test_missing_slot_blocks_previous_sheet(self):
         (self.card / 'Two.jpg').write_bytes(b'broken')
 
         def drive(w):
-            w.keys('D', 'OK', 'D', 'OK', 'R', 'U', 'U', 'OK')
+            w.keys('D', 'OK', 'D', 'OK', 'R', 'D', 'D', 'OK', 'R', 'U', 'U', 'OK')
             self.assertIsNone(w.page)
+            self.assertFalse(w.controls[13].visible)
             self.assertFalse(self.jobs)
             dialog.yesno.assert_not_called()
             w.keys('Back')
-        self.launch([0, 2, 5], drive)
+        self.launch([0, 2], drive)
+
+    def test_highlight_does_not_change_saved_sheet(self):
+        addon.getSettingBool.return_value = True
+        dialog.yesno.return_value = True
+
+        def drive(w):
+            w.keys('D', 'OK', 'D', 'OK')
+            original = w.page.read_bytes()
+            self.assertFalse(any(w.controls[b].visible for b in w.buttons))
+            self.assertTrue(w.controls[w.focus].visible)
+            w.keys('R', 'D', 'D', 'OK')
+            self.assertTrue(w.controls[w.focus].visible)
+            self.assertEqual(w.controls[13].setPosition.call_args.args, (672, 678))
+            w.keys('D', 'D', 'D', 'D', 'OK', 'L')  # adjust crop in the selected frame
+            self.assertFalse(any(w.controls[b].visible for b in w.buttons))
+            self.assertNotEqual(w.page.read_bytes(), original)
+            self.assertEqual(w.controls[13].setPosition.call_args.args, (672, 678))
+            w.keys('Back', 'U', 'U', 'U', 'U', 'U', 'U', 'OK', 'Back')
+            self.assertEqual((picker.PROFILE / 'demo-print.jpg').read_bytes(), original)
+
+        self.launch([1, 2], drive)
 
     def test_known_network_only_borderless(self):
         self.cups.getPrinters.return_value.update({

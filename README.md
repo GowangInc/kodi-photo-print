@@ -22,7 +22,7 @@ This is a Linux program add-on for Kodi with Python 3. The preview UI was exerci
 Connect a camera in USB mass-storage mode or insert an SD card. The operating system must mount it under `/media/<user>/` or `/run/media/<user>/` for the Linux account running Kodi. The watcher waits for playback and dialogs to finish. Back dismisses it; use **Camera or SD card** to reopen it or to browse an already connected card. For PTP/MTP-only cameras, use a card reader.
 
 - **Left / Right** changes photos. **Up / Down** moves between controls. **OK** selects. **Back** closes the preview.
-- **Layout** starts with the selected picture repeated. On a multi-photo sheet, press **OK** on **Slot**, select a position, then press **Left / Right** to replace that picture. Changing layouts keeps the slots that fit. Switching to Full photo keeps the selected picture.
+- **Layout** starts with the selected picture repeated. The yellow frame marks the active panel on screen only. Press **OK** on **Slot**, move the frame with the arrows, then press **OK** to select or **Back** to cancel. Use **Left / Right** to replace the selected picture. Changing layouts keeps the slots that fit. Switching to Full photo keeps the selected picture.
 - **Fill** crops to the frame. Choose **Move crop**, use the arrows and press **OK** to keep the change or **Back** to undo it. **Fit** shows the whole picture, adding white space if necessary. Rotate and Reset affect only the selected slot.
 - Keep the card connected while editing. The add-on reads JPEG and PNG files up to 32 MiB, 36 megapixels and 16,000 pixels per side. It does not write to the card. Large collections may show a partial scan. Kodi and CUPS may retain cached or spooled data locally.
 

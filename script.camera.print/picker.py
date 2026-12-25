@@ -86,7 +86,7 @@ class Preview(xbmcgui.WindowXMLDialog):
         self.sheet = 'Full photo'
         self.slots = [Photo(0)]
         self.page = None
-        self.moving = False
+        self.moving = None
         self.doModal()
 
     @property
@@ -111,17 +111,30 @@ class Preview(xbmcgui.WindowXMLDialog):
         self.slot = min(self.slot, count - 1)
         self.render()
 
-    def choose_slot(self):
-        labels = [f'{i + 1}. {where}  •  Photo {photo.index + 1}'
-                  for i, (where, photo) in enumerate(zip(positions(self.sheet), self.slots))]
-        choice = xbmcgui.Dialog().select('Choose a slot • Left / Right changes its photo',
-                                         labels, preselect=self.slot)
-        if choice >= 0:
-            self.slot = choice
-            self.labels()
+    def highlight_slot(self):
+        # Kodi scales the sheet to fit the preview. Keep this frame in the
+        # window, never in the JPEG that gets printed or saved.
+        frame = self.getControl(13)
+        if not self.page or len(self.slots) == 1:
+            frame.setVisible(False)
+            return
+        preview = self.getControl(11)
+        x, y = preview.getPosition()
+        width, height = preview.getWidth(), preview.getHeight()
+        w, h = self.page_size
+        scale = min(width / w, height / h)
+        cols, rows = LAYOUTS[self.sheet]
+        row, col = divmod(self.slot, cols)
+        cell_w, cell_h = w * scale / cols, h * scale / rows
+        frame.setPosition(round(x + (width - w * scale) / 2 + col * cell_w),
+                          round(y + (height - h * scale) / 2 + row * cell_h))
+        frame.setWidth(round(cell_w))
+        frame.setHeight(round(cell_h))
+        frame.setVisible(True)
 
     def onInit(self):
         self.getControl(107).setVisible(False)
+        self.getControl(13).setVisible(False)
         self.getControl(106).setVisible(not self.demo)
         self.getControl(100).setLabel('Print (demo)' if self.demo else 'Print')
         self.setFocusId(100)
@@ -133,16 +146,23 @@ class Preview(xbmcgui.WindowXMLDialog):
         photo = self.photo
         self.getControl(10).setLabel(f'{mode}   {photo.index+1} / {self.count}{limit}     {self.sheet}     {self.size}     {photo.layout}')
         self.getControl(108).setLabel(f'Layout: {self.sheet}')
-        self.getControl(109).setVisible(len(self.slots) > 1)
-        self.getControl(109).setLabel(f'Slot {self.slot+1}: {positions(self.sheet)[self.slot]}')
+        if not self.moving:
+            self.getControl(109).setVisible(len(self.slots) > 1)
+            self.getControl(104).setVisible(photo.layout == 'Fill')
+        slot_label = f'Slot {self.slot+1}: {positions(self.sheet)[self.slot]}'
+        self.getControl(109).setLabel(slot_label)
+        self.highlight_slot()
         self.getControl(103).setLabel('Fill • crop edges' if photo.layout == 'Fit' else 'Fit • whole photo')
-        self.getControl(104).setVisible(photo.layout == 'Fill')
-        if not self.page:
+        if self.moving == 'slot':
+            self.getControl(107).setLabel(slot_label)
+            hint = 'Arrows: move the frame     OK: select this slot     Back: cancel'
+        elif self.moving == 'crop':
+            self.getControl(107).setLabel('OK to finish cropping')
+            hint = 'Use the arrows to move the crop.    OK: done    Back: undo move'
+        elif not self.page:
             hint = self.error + '    Left / Right: change photo    Back: close'
         elif self.locked:
             hint = 'Move with the arrows before printing again.    Back: close'
-        elif self.moving:
-            hint = 'Use the arrows to move the crop.    OK: done    Back: undo move'
         else:
             printer = 'Save only' if self.demo else ADDON.getSettingString('queue') or 'No printer selected'
             if len(self.slots) > 1:
@@ -166,18 +186,34 @@ class Preview(xbmcgui.WindowXMLDialog):
             self.getControl(11).setImage('', False)
         else:
             self.page = target
+            self.page_size = result
             self.orientation = 4 if result[0] > result[1] else 3
             self.getControl(11).setImage(str(target), False)
         if old:
             old.unlink(missing_ok=True)
         self.labels()
 
-    def crop(self, active):
-        self.moving = active
-        self.getControl(107).setVisible(active)
-        self.getControl(50).setVisible(not active)
-        self.setFocusId(107 if active else 104)
+    def onFocus(self, control):
+        # Kodi queues focus changes. Hiding the current button before the
+        # new one has focus makes Kodi fall back to Print.
+        if control == 107:
+            for button in (100, 101, 102, 103, 104, 105, 106, 108, 109):
+                self.getControl(button).setVisible(False)
+        elif control in (104, 109):
+            self.getControl(107).setVisible(False)
+
+    def move(self, mode):
+        previous = self.moving
+        self.moving = mode
         self.labels()
+        if mode:
+            self.getControl(107).setVisible(True)
+            self.setFocusId(107)
+        else:
+            for button in (100, 101, 102, 103, 105, 108):
+                self.getControl(button).setVisible(True)
+            self.getControl(106).setVisible(not self.demo)
+            self.setFocusId(109 if previous == 'slot' else 104)
 
     def onAction(self, action):
         key = action.getId()
@@ -185,14 +221,24 @@ class Preview(xbmcgui.WindowXMLDialog):
             self.locked = False
             self.labels()
         if key in (10, 92):
-            if self.moving:
+            if self.moving == 'slot':
+                self.slot = self.original
+                self.move(None)
+            elif self.moving == 'crop':
                 self.photo.x, self.photo.y = self.original
-                self.crop(False)
+                self.move(None)
                 self.render()
             else:
                 self.close()
         elif self.moving and key in (1, 2, 3, 4):
             dx, dy = {1: (-1, 0), 2: (1, 0), 3: (0, -1), 4: (0, 1)}[key]
+            if self.moving == 'slot':
+                cols, rows = LAYOUTS[self.sheet]
+                row, col = divmod(self.slot, cols)
+                if 0 <= col + dx < cols and 0 <= row + dy < rows:
+                    self.slot += dx + dy * cols
+                    self.labels()
+                return
             self.photo.x = max(0, min(4, self.photo.x + dx))
             self.photo.y = max(0, min(4, self.photo.y + dy))
             self.render()
@@ -208,15 +254,16 @@ class Preview(xbmcgui.WindowXMLDialog):
         elif control == 108:
             self.choose_layout()
         elif control == 109:
-            self.choose_slot()
+            self.original = self.slot
+            self.move('slot')
         elif control == 106:
             choose_printer()
             self.labels()
         elif control == 104:
             self.original = self.photo.x, self.photo.y
-            self.crop(True)
+            self.move('crop')
         elif control == 107:
-            self.crop(False)
+            self.move(None)
         elif control in (101, 102, 103, 105):
             if control == 105:
                 self.slots[self.slot] = Photo(self.photo.index)

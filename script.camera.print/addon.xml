@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="script.camera.print" name="Photo Print" version="0.2.1" provider-name="GowangInc">
+<addon id="script.camera.print" name="Photo Print" version="0.2.2" provider-name="GowangInc">
   <requires><import addon="xbmc.python" version="3.0.0"/></requires>
   <extension point="xbmc.python.script" library="default.py"><provides>executable</provides></extension>
   <extension point="xbmc.service" library="service.py" start="startup"/>
