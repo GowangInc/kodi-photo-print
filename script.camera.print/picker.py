@@ -153,11 +153,11 @@ class Preview(xbmcgui.WindowXMLDialog):
         self.getControl(109).setLabel(slot_label)
         self.highlight_slot()
         self.getControl(103).setLabel('Fill • crop edges' if photo.layout == 'Fit' else 'Fit • whole photo')
+        self.getControl(104).setLabel('Cropping' if self.moving == 'crop' else 'Move crop')
         if self.moving == 'slot':
             self.getControl(107).setLabel(slot_label)
             hint = 'Arrows: move the frame     OK: select this slot     Back: cancel'
         elif self.moving == 'crop':
-            self.getControl(107).setLabel('OK to finish cropping')
             hint = 'Use the arrows to move the crop.    OK: done    Back: undo move'
         elif not self.page:
             hint = self.error + '    Left / Right: change photo    Back: close'
@@ -196,7 +196,7 @@ class Preview(xbmcgui.WindowXMLDialog):
     def onFocus(self, control):
         # Kodi queues focus changes. Hiding the current button before the
         # new one has focus makes Kodi fall back to Print.
-        if control == 107:
+        if control == 107 and self.moving == 'slot':
             for button in (100, 101, 102, 103, 104, 105, 106, 108, 109):
                 self.getControl(button).setVisible(False)
         elif control in (104, 109):
@@ -207,6 +207,8 @@ class Preview(xbmcgui.WindowXMLDialog):
         self.moving = mode
         self.labels()
         if mode:
+            # Keep directional focus for cropping, without covering the toolbar.
+            self.getControl(107).setPosition(-600 if mode == 'crop' else 1330, 464)
             self.getControl(107).setVisible(True)
             self.setFocusId(107)
         else:

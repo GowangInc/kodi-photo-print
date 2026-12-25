@@ -291,7 +291,8 @@ class Camera(unittest.TestCase):
             self.assertTrue(w.controls[w.focus].visible)
             self.assertEqual(w.controls[13].setPosition.call_args.args, (672, 678))
             w.keys('D', 'D', 'D', 'D', 'OK', 'L')  # adjust crop in the selected frame
-            self.assertFalse(any(w.controls[b].visible for b in w.buttons))
+            self.assertTrue(w.controls[104].visible)
+            self.assertLessEqual(w.controls[107].setPosition.call_args.args[0] + 520, 0)
             self.assertNotEqual(w.page.read_bytes(), original)
             self.assertEqual(w.controls[13].setPosition.call_args.args, (672, 678))
             w.keys('Back', 'U', 'U', 'U', 'U', 'U', 'U', 'OK', 'Back')
